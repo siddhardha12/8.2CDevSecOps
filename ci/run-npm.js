@@ -62,7 +62,12 @@ function execute(name, arguments_, timeoutMs, jsonOutput = false) {
             : arguments_;
         const child = spawn(executable, commandArguments, {
             cwd: root,
-            env: process.env,
+            env: {
+                ...process.env,
+                CI: 'true',
+                SNYK_DISABLE_ANALYTICS: '1',
+                SNYK_CFG_DISABLE_ANALYTICS: '1'
+            },
             windowsHide: true,
             detached: !isWindows,
             stdio: ['ignore', 'pipe', 'pipe']
@@ -131,8 +136,9 @@ function assertCompleted(result) {
     }
 }
 
-function hasInfrastructureError(result) {
-    return /\b(?:EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EHOSTUNREACH|EACCES|EPERM|ENOENT|ENOSPC|EINTEGRITY|EBADENGINE|MODULE_NOT_FOUND)\b|network (?:error|failure)|socket hang up|certificate (?:has expired|verify failed)|unable to (?:get local issuer|verify the first) certificate|is not recognized as an internal or external command|command not found|cannot find module|could not determine executable to run/i.test(`${result.stdout}\n${result.stderr}`);
+function hasInfrastructureError(result, stderrOnly = false) {
+    const output = stderrOnly ? result.stderr : `${result.stdout}\n${result.stderr}`;
+    return /\b(?:EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EHOSTUNREACH|EACCES|EPERM|ENOENT|ENOSPC|EINTEGRITY|EBADENGINE|MODULE_NOT_FOUND)\b|network (?:error|failure)|socket hang up|certificate (?:has expired|verify failed)|unable to (?:get local issuer|verify the first) certificate|is not recognized as an internal or external command|command not found|cannot find module|could not determine executable to run/i.test(output);
 }
 
 async function main() {
@@ -176,6 +182,12 @@ async function main() {
     assertCompleted(textResult);
     const jsonResult = await execute('npm-audit-json', ['audit', '--audit-level=low', '--json'], 150000, true);
     assertCompleted(jsonResult);
+    // Audit descriptions can contain networking/error terminology. Check only
+    // stderr for infrastructure failures, then validate the real report bodies.
+    if ([textResult, jsonResult].some((result) => hasInfrastructureError(result, true)
+        || /\bnpm\s+(?:ERR!(?:\s|$)|error\b)|\bnpm\s+warn\s+audit\b|audit endpoint returned an error/i.test(result.stderr))) {
+        throw new Error('An npm audit command reported a registry/network/command error on stderr; a later successful request cannot validate the failed scan.');
+    }
     let report;
     try {
         report = JSON.parse(jsonResult.stdout.replace(/^\uFEFF/, ''));
@@ -193,6 +205,12 @@ async function main() {
     }
     const atOrAboveLow = ['low', 'moderate', 'high', 'critical'].reduce((sum, severity) => sum + vulnerabilities[severity], 0);
     const expectedExit = atOrAboveLow > 0 ? 1 : 0;
+    const readableReportIsValid = total > 0
+        ? /^\s*#\s+npm audit report\b/im.test(textResult.stdout)
+        : /\bfound\s+0\s+vulnerabilities\b/i.test(textResult.stdout);
+    if (!readableReportIsValid) {
+        throw new Error('The readable npm audit output is missing its vulnerability report or clean-scan confirmation; it cannot be presented as a completed security scan.');
+    }
     if (textResult.npmExitCode !== expectedExit || jsonResult.npmExitCode !== expectedExit) {
         throw new Error(`npm audit command exits do not match a completed scan (text=${textResult.npmExitCode}, JSON=${jsonResult.npmExitCode}, findings=${total}).`);
     }

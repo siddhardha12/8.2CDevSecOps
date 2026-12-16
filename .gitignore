@@ -8,6 +8,14 @@ config.rb
 npm-debug.log
 
 .dccache
+
+# Generated assignment evidence and credentials remain outside source control.
+logs/
+coverage/
+.scannerwork/
+.sonar/
+.env
+*.token
 .dcignore
 .idea/
 .dccache
