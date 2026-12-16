@@ -1,0 +1,59 @@
+// Part 1 Task 1: the seven stages print the task and a suitable tool.
+// In the Pipeline-from-SCM job, use main, script path Jenkinsfile.mock,
+// and leave Lightweight checkout UNCHECKED so SCM polling is initialized.
+pipeline {
+    agent any
+
+    options {
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+    }
+
+    triggers {
+        pollSCM('* * * * *')
+    }
+
+    stages {
+        stage('Build') {
+            steps {
+                echo 'MOCK - Compile source code and package the application into an artifact. Tool: Apache Maven.'
+            }
+        }
+
+        stage('Unit and Integration Tests') {
+            steps {
+                echo 'MOCK - Check individual units and interactions between application components. Tools: JUnit 5 with Maven Surefire for unit tests and Maven Failsafe for integration tests.'
+            }
+        }
+
+        stage('Code Analysis') {
+            steps {
+                echo 'MOCK - Analyze source code for maintainability, reliability and coding-standard issues. Tool: SonarQube with the Jenkins SonarQube Scanner plugin.'
+            }
+        }
+
+        stage('Security Scan') {
+            steps {
+                echo 'MOCK - Identify dependencies with known vulnerabilities and report security findings. Tool: OWASP Dependency-Check with its Jenkins plugin.'
+            }
+        }
+
+        stage('Deploy to Staging') {
+            steps {
+                echo 'MOCK - Deploy the application artifact to a staging server. Tool: AWS CodeDeploy targeting a staging Amazon EC2 deployment group.'
+            }
+        }
+
+        stage('Integration Tests on Staging') {
+            steps {
+                echo 'MOCK - Test the deployed application APIs and component interactions in a production-like staging environment. Tool: Postman CLI running an API test collection against staging.'
+            }
+        }
+
+        stage('Deploy to Production') {
+            steps {
+                echo 'MOCK - Promote the tested application artifact to the production server. Tool: AWS CodeDeploy targeting a production Amazon EC2 deployment group.'
+            }
+        }
+    }
+}
