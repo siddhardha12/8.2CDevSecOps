@@ -30,6 +30,9 @@ function saveVerdict(verdict, details, helperExitCode) {
         verdict,
         details,
         helperExitCode,
+        jobName: process.env.JOB_NAME || null,
+        buildNumber: process.env.BUILD_NUMBER || null,
+        gitCommit: process.env.GIT_COMMIT || null,
         recordedAt: new Date().toISOString()
     };
     writeJson(`${action}-result.json`, result);
@@ -164,7 +167,7 @@ async function main() {
         const snykAuthenticationRequired = isTest
             && /\bsnyk\s+test\b/i.test(packageJson.scripts && packageJson.scripts.test || '')
             && result.npmExitCode === 2
-            && /authentication (?:error|failed|required)|not authenticated|requires authentication|unauthori[sz]ed|SNYK-0005\b/i.test(output);
+            && /authentication (?:error|failed|required)|not authenticated|requires authentication|requires an authenticated account|unauthori[sz]ed|SNYK-0005\b/i.test(output);
         if (snykAuthenticationRequired) {
             saveVerdict('NOT_A_PASS', 'The upstream npm test script runs snyk test, which could not authenticate. No successful Snyk test or unit-test result is claimed. The sheet permits continuation.', 10);
         } else if (!isTest && result.npmExitCode === 1 && !(packageJson.scripts && packageJson.scripts.coverage)) {

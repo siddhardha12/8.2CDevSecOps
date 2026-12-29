@@ -20,9 +20,13 @@ def runNpmAction(String action) {
         env.AUDIT_HELPER_EXIT = "${status}"
     }
 
-    if (status == 10) {
-        catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
-            error("NOT_A_PASS: ${action} did not pass. See the command output and archived logs/${action}-result.json.")
+    if (status != 0 && action in ['test', 'coverage']) {
+        // The sheet uses npm test || true and npm run coverage || true.
+        // Continue even when the command could not complete reliably, while
+        // retaining its raw failure verdict and visibly marking this stage.
+        def outcome = status == 10 ? 'NOT_A_PASS' : 'COMMAND_FAILURE'
+        catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE', catchInterruptions: false) {
+            error("${outcome}: ${action} did not pass (helper exit ${status}). The task permits continuation; see the real outcome in archived logs/${action}-result.json.")
         }
     } else if (status != 0) {
         error("${action} failed because the command or scan could not complete reliably (helper exit ${status}). See archived logs.")
@@ -31,8 +35,8 @@ def runNpmAction(String action) {
 
 def sendStageNotification(String action, String stageName) {
     def helperExit = action == 'test' ? env.TEST_HELPER_EXIT : env.AUDIT_HELPER_EXIT
-    def stageStatus = helperExit == '0' ? 'SUCCESS' : (helperExit == '10' ? 'UNSTABLE' : 'FAILURE')
-    def outcome = helperExit == '0' ? 'SUCCESS' : (helperExit == '10' ? 'FAILURE (NOT_A_PASS)' : 'FAILURE')
+    def stageStatus = helperExit == '0' ? 'SUCCESS' : (action == 'test' && helperExit ? 'UNSTABLE' : 'FAILURE')
+    def outcome = helperExit == '0' ? 'SUCCESS' : (helperExit == '10' ? 'FAILURE (NOT_A_PASS)' : 'FAILURE (COMMAND_FAILURE)')
     if (!helperExit && currentBuild.currentResult == 'ABORTED') {
         stageStatus = 'ABORTED'
         outcome = 'ABORTED'
@@ -130,7 +134,10 @@ pipeline {
                     env.AUDIT_HELPER_EXIT = ''
                 }
                 deleteDir()
-                checkout scm
+                script {
+                    def revision = checkout scm
+                    env.GIT_COMMIT = revision.GIT_COMMIT ?: ''
+                }
             }
         }
 
@@ -177,7 +184,7 @@ pipeline {
 
     post {
         always {
-            archiveArtifacts artifacts: 'logs/**/*', allowEmptyArchive: true, onlyIfSuccessful: false
+            archiveArtifacts artifacts: 'logs/**/*,Jenkinsfile,ci/run-npm.js', allowEmptyArchive: true, onlyIfSuccessful: false
         }
     }
 }
