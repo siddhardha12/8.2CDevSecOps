@@ -133,7 +133,9 @@ pipeline {
                     env.TEST_HELPER_EXIT = ''
                     env.AUDIT_HELPER_EXIT = ''
                 }
-                deleteDir()
+                // Keep installed dependencies for repeat commit-triggered runs.
+                // Clear old evidence so every attachment belongs to this build.
+                dir('logs') { deleteDir() }
                 script {
                     def revision = checkout scm
                     env.GIT_COMMIT = revision.GIT_COMMIT ?: ''

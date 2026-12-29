@@ -147,7 +147,7 @@ function hasInfrastructureError(result, stderrOnly = false) {
 async function main() {
     const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     if (action === 'install') {
-        const result = await execute('npm-install', ['install', '--no-fund', '--no-audit'], 9 * 60 * 1000);
+        const result = await execute('npm-install', ['install', '--prefer-offline', '--no-fund', '--no-audit'], 9 * 60 * 1000);
         assertCompleted(result);
         if (result.npmExitCode !== 0) throw new Error(`npm install failed with exit ${result.npmExitCode}; dependency installation must succeed.`);
         saveVerdict('DEPENDENCIES_INSTALLED', 'npm install completed successfully. The separate audit stage performs the security scan.', 0);
